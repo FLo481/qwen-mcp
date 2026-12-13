@@ -1,0 +1,9 @@
+[project]
+name = "qwen-mcp"
+version = "0.1.0"
+description = "MCP server exposing local Qwen4 via the Google Antigravity SDK as a coding subagent"
+requires-python = ">=3.10"
+dependencies = [
+    "google-antigravity",
+    "mcp>=2.0",
+]
