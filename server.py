@@ -120,6 +120,7 @@ class ServerConfig:
     base_url: str = "http://127.0.0.1:8080/v1"
     model: str = "qwen"
     compaction_threshold: int = 48000
+    use_clangd: bool = False
     clangd_bin: str = field(default_factory=_default_clangd_bin)
     enable_sandbox: bool = True
     out: str = "compact"  # "compact" | "full"
@@ -182,6 +183,8 @@ def _apply_config_dict(
         updated.model = str(data["model"])
     if "compaction_threshold" in data and data["compaction_threshold"] is not None:
         updated.compaction_threshold = int(data["compaction_threshold"])
+    if "use_clangd" in data and data["use_clangd"] is not None:
+        updated.use_clangd = bool(data["use_clangd"])
     if "clangd_bin" in data and data["clangd_bin"]:
         updated.clangd_bin = str(Path(str(data["clangd_bin"])).expanduser())
     if "enable_sandbox" in data and data["enable_sandbox"] is not None:
@@ -236,6 +239,13 @@ def _apply_env_overrides(cfg: ServerConfig) -> ServerConfig:
         updated.model = os.environ["QWEN_MODEL"]
     if os.environ.get("QWEN_COMPACTION_THRESHOLD"):
         updated.compaction_threshold = int(os.environ["QWEN_COMPACTION_THRESHOLD"])
+    if os.environ.get("QWEN_USE_CLANGD") is not None:
+        updated.use_clangd = os.environ["QWEN_USE_CLANGD"].strip().lower() not in (
+            "",
+            "0",
+            "false",
+            "no",
+        )
     if os.environ.get("CLANGD_MCP_BIN"):
         updated.clangd_bin = str(Path(os.environ["CLANGD_MCP_BIN"]).expanduser())
     if os.environ.get("QWEN_ENABLE_SANDBOX") is not None:
@@ -260,6 +270,8 @@ def _apply_cli_overrides(cfg: ServerConfig, ns: argparse.Namespace) -> ServerCon
         updated.model = ns.model
     if ns.compaction_threshold is not None:
         updated.compaction_threshold = ns.compaction_threshold
+    if ns.clangd is not None:
+        updated.use_clangd = ns.clangd
     if ns.clangd_bin:
         updated.clangd_bin = str(Path(ns.clangd_bin).expanduser())
     if ns.no_sandbox:
@@ -371,6 +383,12 @@ def _parse_cli_args(argv: list[str]) -> argparse.Namespace:
     )
     parser.add_argument("--base-url", default=None, help="OpenAI-compatible API base URL.")
     parser.add_argument("--model", default=None, help="Model name.")
+    parser.add_argument(
+        "--clangd",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Enable or disable clangd-mcp integration (disabled by default).",
+    )
     parser.add_argument("--clangd-bin", default=None, help="Path to clangd-mcp binary.")
     parser.add_argument(
         "--compaction-threshold",
@@ -780,7 +798,7 @@ async def _get_or_create_session(
     workspace: str,
     session_id: str | None,
     read_only: bool,
-    use_clangd: bool,
+    use_clangd: bool | None,
     compile_commands_dir: str | None,
     extra_workspaces: list[str] | None,
     read_only_workspaces: list[str] | None,
@@ -798,11 +816,12 @@ async def _get_or_create_session(
         return session
 
     cfg = _build_session_config(ws_path)
+    effective_use_clangd = cfg.use_clangd if use_clangd is None else use_clangd
     agent_config, clangd_enabled = _build_agent_config(
         ws_path,
         cfg,
         read_only=read_only,
-        use_clangd=use_clangd,
+        use_clangd=effective_use_clangd,
         compile_commands_dir=compile_commands_dir,
         extra_workspaces=extra_workspaces,
         read_only_workspaces=read_only_workspaces,
@@ -967,7 +986,7 @@ async def qwen_start(
     workspace: str,
     session_id: str | None = None,
     read_only: bool = False,
-    use_clangd: bool = True,
+    use_clangd: bool | None = None,
     compile_commands_dir: str | None = None,
     out: str | None = None,
     extra_workspaces: list[str] | None = None,
@@ -1033,7 +1052,7 @@ async def qwen_coder(
     workspace: str,
     session_id: str | None = None,
     read_only: bool = False,
-    use_clangd: bool = True,
+    use_clangd: bool | None = None,
     compile_commands_dir: str | None = None,
     out: str | None = None,
     extra_workspaces: list[str] | None = None,
