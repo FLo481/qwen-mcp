@@ -55,7 +55,11 @@ logging.basicConfig(
 )
 logger = logging.getLogger("qwen-mcp")
 
-CONFIG_FILENAMES = (".qwen-mcp.json", "qwen-mcp.json")
+CONFIG_FILENAMES = (
+    ".agents/plugins/qwen/mcp_config.json",
+    ".qwen-mcp.json",
+    "qwen-mcp.json",
+)
 USER_CONFIG_PATH = Path.home() / ".config" / "qwen-mcp" / "config.json"
 
 DEFAULT_SYSTEM_INSTRUCTIONS = (
@@ -165,10 +169,17 @@ def _resolve_config_paths(raw_paths: list[str], base_dir: Path) -> list[str]:
     return out
 
 
+def _config_base_dir(source_path: Path) -> Path:
+    parts = source_path.parts
+    if len(parts) >= 4 and parts[-4:] == (".agents", "plugins", "qwen", "mcp_config.json"):
+        return source_path.parents[3]
+    return source_path.parent
+
+
 def _apply_config_dict(
     cfg: ServerConfig, data: dict[str, Any], source_path: Path
 ) -> ServerConfig:
-    base_dir = source_path.parent
+    base_dir = _config_base_dir(source_path)
     updated = replace(
         cfg,
         worktree_roots=list(cfg.worktree_roots),
